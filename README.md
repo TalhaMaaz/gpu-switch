@@ -31,7 +31,11 @@ cuts the power, as it does at boot.
 - **It won't cut off a running program.** If a training run or a game still
   uses the GPU, switching off is refused and the programs are named. Close
   them and try again.
-- **A top-bar icon** shows while the GPU is on, as a reminder that it draws power.
+- **Apps you open while it's on don't hold it.** GPU Switch hides the NVIDIA
+  GPU from Vulkan unless a program asks for it (see below), so opening Files or
+  a browser doesn't stop you from switching off.
+- **A top-bar icon** shows while the GPU is on, as a reminder that it draws power
+  (about 12 W idle on the test laptop).
 - **Unplugging the charger doesn't switch it off.** You can keep using the GPU
   on battery.
 
@@ -39,8 +43,9 @@ cuts the power, as it does at boot.
 
 | | |
 |---|---|
-| Switch on (driver load) | 0.6 s |
-| Switch off (driver unloaded, power cut) | 2 s |
+| Switch on | 0.6 s driver load, 2.6 s with `gpu-switch on` |
+| Switch off (driver unloaded, power cut) | 0.8–2 s |
+| GPU on but idle | P8, about 11.7 W (nvidia-smi) |
 | CUDA: 512 MB allocated and written right after switching on | passed |
 | Vulkan sees the RTX 3060 while on | passed |
 | GNOME left the GPU alone (no log-out needed to switch off) | passed |
@@ -87,15 +92,23 @@ gpu-switch off
 
 ### Running a game or app on the NVIDIA GPU
 
-CUDA programs (PyTorch, TensorFlow…) find it on their own once it's on. Most
-Vulkan games pick it too. For OpenGL programs, and to be sure, start them with:
+- **CUDA** programs (PyTorch, TensorFlow…) find the GPU on their own once it's on.
+- **Apps and games from the app grid:** right-click, then **Launch using
+  Discrete Graphics Card**. GNOME offers it while the GPU is on.
+- **Steam:** set a game's launch options to
 
-```bash
-__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia program
-```
+  ```
+  VK_LOADER_DRIVERS_SELECT=*nvidia* __NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%
+  ```
 
-In Steam, set the game's launch options to
-`__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia %command%`.
+- **From a terminal:** put the same variables before the command.
+
+Why the extra variable: GPU Switch installs `/etc/environment.d/60-gpu-switch-vulkan.conf`
+with `VK_LOADER_DRIVERS_DISABLE=*nvidia*`. Every GTK 4 app draws with Vulkan, and
+Vulkan loads all GPU drivers, so without it each app opened while the GPU is on
+keeps the GPU open until you close the app. With it, apps use the integrated GPU
+and leave the NVIDIA one alone. `VK_LOADER_DRIVERS_SELECT=*nvidia*` overrides it,
+and that's what "Launch using Discrete Graphics Card" sets.
 
 ## How it works
 
@@ -113,6 +126,8 @@ In Steam, set the game's launch options to
 - **The Quick Settings extension** only talks to that service.
 - A udev rule sets `power/control=auto` on the NVIDIA GPU, so the kernel can
   cut its power while no driver is loaded.
+- `/etc/environment.d/60-gpu-switch-vulkan.conf` hides the NVIDIA GPU from
+  Vulkan unless a program asks for it (see above). It applies from the next login.
 
 ### Why the driver's own power saving is turned off
 
@@ -129,6 +144,8 @@ driver. That path proved reliable.
   restart. The toggle then says "Not responding".
 - Switching off from **On with HDMI** needs a log-out. That's GNOME, not GPU
   Switch: it can't let go of a GPU that drives a screen.
+- Meant for laptops that keep the NVIDIA GPU off at boot (`prime-select intel`).
+  If your desktop runs on the NVIDIA GPU, remove the Vulkan file above.
 - Not yet tested: suspend while the GPU is on, and other laptop models. Reports
   are welcome.
 

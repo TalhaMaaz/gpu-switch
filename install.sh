@@ -31,6 +31,10 @@ install -m 644 data/80-gpu-switch-runtime-pm.rules /etc/udev/rules.d/
 udevadm control --reload
 udevadm trigger --subsystem-match=pci --attr-match=vendor=0x10de --action=add || true
 
+# Keep ordinary apps from holding the GPU through Vulkan (see the file). Read by
+# systemd at login, so it applies to the desktop session from the next login on.
+install -Dm 644 data/60-gpu-switch-vulkan.conf /etc/environment.d/60-gpu-switch-vulkan.conf
+
 # Quick Settings toggle, for every user. GNOME loads new extensions at login.
 rm -rf "/usr/share/gnome-shell/extensions/$UUID"
 install -d "/usr/share/gnome-shell/extensions/$UUID/icons"
@@ -66,7 +70,8 @@ if command -v prime-select >/dev/null && [ "$(prime-select query 2>/dev/null)" !
 fi
 echo "Installed. Command line: gpu-switch status | on | on --hdmi | off"
 if [ "$enabled" = yes ]; then
-  echo "Log out and back in once: the 'NVIDIA GPU' toggle then appears in Quick Settings."
+  echo "Log out and back in once: the 'NVIDIA GPU' toggle then appears in Quick Settings,"
+  echo "and apps opened while the GPU is on no longer keep it from switching off."
 else
-  echo "To add the toggle: log out and back in, then run: gnome-extensions enable $UUID"
+  echo "Log out and back in, then run: gnome-extensions enable $UUID"
 fi

@@ -12,6 +12,7 @@ fi
 systemctl disable --now gpu-switch.service 2>/dev/null
 rm -f /etc/systemd/system/gpu-switch.service /usr/local/bin/gpu-switchd /usr/local/bin/gpu-switch
 rm -rf /opt/gpu-switch "/usr/share/gnome-shell/extensions/$UUID" /run/gpu-switch
+rm -f /etc/environment.d/60-gpu-switch-vulkan.conf
 rm -f /etc/udev/rules.d/80-gpu-switch-runtime-pm.rules /run/udev/rules.d/61-gpu-switch.rules
 udevadm control --reload
 systemctl daemon-reload
