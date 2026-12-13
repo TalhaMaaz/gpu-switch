@@ -1,0 +1,16 @@
+[Unit]
+Description=GPU Switch: turn the NVIDIA GPU on and off without restarting
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/gpu-switchd
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

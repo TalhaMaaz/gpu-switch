@@ -1,0 +1,5 @@
+#!/usr/bin/python3 -I
+import sys
+sys.path.insert(0, "/opt/gpu-switch")
+from gpuswitch.daemon import main
+sys.exit(main())

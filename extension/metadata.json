@@ -1,0 +1,7 @@
+{
+  "uuid": "gpu-switch@talhamaaz.github.io",
+  "name": "GPU Switch",
+  "description": "Turn a laptop's NVIDIA GPU on and off from Quick Settings, without restarting or logging out. Needs the gpu-switch service.",
+  "url": "https://github.com/TalhaMaaz/gpu-switch",
+  "shell-version": ["50"]
+}
