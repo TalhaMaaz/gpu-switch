@@ -44,6 +44,10 @@ OVERRIDES = (
     "options nvidia_drm modeset=1 fbdev=0",
 )
 
+# Never take this from the system config: the driver's own runtime power-off
+# is what crashed the GPU (see OVERRIDES).
+DROPPED_OPTIONS = ("NVreg_DynamicPowerManagement=",)
+
 RMMOD_TIMEOUT = 20
 POWER_OFF_TIMEOUT = 15
 
@@ -145,6 +149,28 @@ class Machine:
                     break
         return found
 
+    def describe(self, pid):
+        """A name to show the user: the program, plus the script for Python."""
+        name = self._read(self.path(f"proc/{pid}/comm"), "?")
+        if name.startswith("python"):
+            try:
+                with open(self.path(f"proc/{pid}/cmdline"), "rb") as f:
+                    args = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+            except OSError:
+                args = []
+            rest = iter(args[1:])
+            for arg in rest:
+                if arg == "-c":
+                    break
+                if arg == "-m":
+                    module = next(rest, "")
+                    return f"{name} ({module})" if module else name
+                if arg in ("-W", "-X", "--check-hash-based-pycs"):
+                    next(rest, None)        # option with a value
+                elif not arg.startswith("-"):
+                    return f"{name} ({os.path.basename(arg)})"
+        return name
+
     # ---- changing --------------------------------------------------------
 
     def _modprobe_config(self):
@@ -154,8 +180,12 @@ class Machine:
             for conf in sorted(glob.glob(os.path.join(self.path(d), "*.conf"))):
                 for line in self._read(conf).splitlines():
                     words = line.split()
-                    if len(words) >= 3 and words[0] == "options" and words[1].replace("-", "_") in LOAD_ORDER:
-                        lines.append(line.strip())
+                    if len(words) < 3 or words[0] != "options" or words[1].replace("-", "_") not in LOAD_ORDER:
+                        continue
+                    params = [w for w in words[2:]
+                              if not any(w.strip('"').startswith(d) for d in DROPPED_OPTIONS)]
+                    if params:
+                        lines.append(" ".join(words[:2] + params))
         folder = self.path(MODPROBE_DIR)
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "gpu-switch.conf"), "w") as f:

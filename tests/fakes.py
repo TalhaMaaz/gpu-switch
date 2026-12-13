@@ -15,6 +15,8 @@ class FakeMachine:
         self.fail_load = None
         self.stuck = False
         self.power_cut_on_unload = True
+        self.fail_unload = None
+        self.holders_leave_after = None   # users() calls before holders go away
 
     def address(self):
         return "0000:01:00.0" if self.gpu else None
@@ -33,7 +35,14 @@ class FakeMachine:
         return self.rule
 
     def users(self):
+        if self.holders_leave_after is not None:
+            if self.holders_leave_after == 0:
+                self.holders = {}
+            self.holders_leave_after -= 1
         return dict(self.holders)
+
+    def describe(self, pid):
+        return self.holders.get(pid, "?")
 
     def load(self):
         self.calls.append("load")
@@ -49,6 +58,10 @@ class FakeMachine:
         if self.stuck:
             self.loaded["nvidia_drm"] = "Unloading"
             raise Stuck("nvidia_drm didn't unload within 20 s")
+        if self.fail_unload:
+            for m in ("nvidia_drm", "nvidia_modeset"):
+                self.loaded.pop(m, None)
+            raise RuntimeError(self.fail_unload)
         self.loaded = {}
         if self.power_cut_on_unload:
             self.power = "D3cold"

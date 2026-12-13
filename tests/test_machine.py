@@ -85,7 +85,8 @@ class MachineTest(unittest.TestCase):
         write(self.root, "lib/modprobe.d/blacklist-nvidia.conf",
               "blacklist nvidia\nalias nvidia off\nalias nvidia-drm off\n")
         write(self.root, "lib/modprobe.d/nvidia-graphics-drivers.conf",
-              "options nvidia NVreg_DynamicPowerManagement=0x02\n"
+              "options nvidia \"NVreg_DynamicPowerManagement=0x02\"\n"
+              "options nvidia NVreg_DynamicPowerManagement=0x02 NVreg_EnableGpuFirmware=1\n"
               "options nvidia NVreg_PreserveVideoMemoryAllocations=1\n"
               "options nvidia-drm modeset=1\noptions snd_hda_intel power_save=1\n")
         m = self.machine()
@@ -101,9 +102,27 @@ class MachineTest(unittest.TestCase):
         self.assertNotIn("snd_hda_intel", conf)
         self.assertIn("PreserveVideoMemoryAllocations=1", conf)
         lines = conf.splitlines()
-        self.assertGreater(lines.index("options nvidia NVreg_DynamicPowerManagement=0x00"),
-                           lines.index("options nvidia NVreg_DynamicPowerManagement=0x02"),
-                           "our setting must come last so it wins")
+        self.assertEqual([l for l in lines if "DynamicPowerManagement" in l],
+                         ["options nvidia NVreg_DynamicPowerManagement=0x00"],
+                         "the system's runtime power-off setting must never reach the driver")
+
+    def test_describe_python_programs(self):
+        m = self.machine()
+        for pid, comm, argv in (("10", "python3", ["python3", "-u", "train.py", "--epochs", "5"]),
+                                ("11", "python3", ["python3", "-m", "ipykernel_launcher", "-f", "k.json"]),
+                                ("12", "steam", ["steam"]), ("13", "python3", ["python3"]),
+                                ("14", "python", ["python", "-W", "ignore", "notebooks/e1_report.py"]),
+                                ("15", "python3", ["python3", "-c", "import torch"])):
+            write(self.root, f"proc/{pid}/comm", comm + "\n")
+            with open(os.path.join(self.root, f"proc/{pid}/cmdline"), "wb") as f:
+                f.write(b"\0".join(a.encode() for a in argv) + b"\0")
+        self.assertEqual(m.describe(10), "python3 (train.py)")
+        self.assertEqual(m.describe(11), "python3 (ipykernel_launcher)")
+        self.assertEqual(m.describe(12), "steam")
+        self.assertEqual(m.describe(13), "python3")
+        self.assertEqual(m.describe(14), "python (e1_report.py)")
+        self.assertEqual(m.describe(15), "python3")
+        self.assertEqual(m.describe(99), "?")
 
     def test_load_failure_reported(self):
         m = self.machine(fail="nvidia_uvm")

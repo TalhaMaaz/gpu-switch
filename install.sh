@@ -47,6 +47,9 @@ if [ -n "$USER_NAME" ] && [ "$USER_NAME" != root ]; then
   uid=$(id -u "$USER_NAME")
   if [ -S "/run/user/$uid/bus" ]; then
     as_user() { sudo -u "$USER_NAME" env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"; }
+    # systemd's user manager can outlive a log-out; make it re-read
+    # /etc/environment.d now so the next login gets the Vulkan setting.
+    sudo -u "$USER_NAME" env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user daemon-reload 2>/dev/null || true
     current=$(as_user gsettings get org.gnome.shell enabled-extensions 2>/dev/null || echo "@as []")
     if [[ "$current" == *"'$UUID'"* ]]; then
       enabled=yes

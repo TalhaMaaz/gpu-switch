@@ -68,6 +68,12 @@ class GpuToggle extends QuickMenuToggle {
         this._status = null;
         this._busy = false;
         this._cancellable = new Gio.Cancellable();
+        // GNOME may dispose of the toggle without calling destroy() below (at
+        // log-out), so stop replies from touching it either way.
+        this.connect('destroy', () => {
+            this._destroyed = true;
+            this._cancellable.cancel();
+        });
 
         this.menu.setHeader(icon, TITLE);
 
@@ -126,6 +132,8 @@ class GpuToggle extends QuickMenuToggle {
             const reply = await request(req, this._cancellable);
             this._busy = false;
             this._show(reply.status);
+            if (this._destroyed)
+                return;
             if (!reply.ok)
                 Main.notify(TITLE, reply.error);
             else if (reply.status?.message)
@@ -140,6 +148,8 @@ class GpuToggle extends QuickMenuToggle {
     }
 
     _show(status) {
+        if (this._destroyed)
+            return;
         this._status = status;
         this._onStatus(status);
         if (!status) {
@@ -180,10 +190,6 @@ class GpuToggle extends QuickMenuToggle {
         this._noteItem.visible = !!status.message;
     }
 
-    destroy() {
-        this._cancellable.cancel();
-        super.destroy();
-    }
 });
 
 const GpuIndicator = GObject.registerClass(

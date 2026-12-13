@@ -29,8 +29,9 @@ cuts the power, as it does at boot.
 
 - **The GPU starts off at every boot.** Nothing is switched on unless you ask.
 - **It won't cut off a running program.** If a training run or a game still
-  uses the GPU, switching off is refused and the programs are named. Close
-  them and try again.
+  uses the GPU, switching off is refused and the programs are named, for
+  example `python3 (train.py)` or `python3 (ipykernel_launcher)`. A program
+  that's just closing gets two seconds. The running program is never touched.
 - **Apps you open while it's on don't hold it.** GPU Switch hides the NVIDIA
   GPU from Vulkan unless a program asks for it (see below), so opening Files or
   a browser doesn't stop you from switching off.
@@ -46,8 +47,12 @@ cuts the power, as it does at boot.
 | Switch on | 0.6 s driver load, 2.6 s with `gpu-switch on` |
 | Switch off (driver unloaded, power cut) | 0.8–2 s |
 | GPU on but idle | P8, about 11.7 W (nvidia-smi) |
-| CUDA: 512 MB allocated and written right after switching on | passed |
-| Vulkan sees the RTX 3060 while on | passed |
+| 10 on/off cycles in a row | power cut every time, no driver errors |
+| 2.5 min full load (100 %, 115 W, 79 °C) while trying to switch off | refused every time, training speed unchanged |
+| Idle notebook kernel that used CUDA | refused and named; switches off once it's stopped |
+| GTK apps and Vulkan programs opened while on | don't hold the GPU |
+| Game launched on the NVIDIA GPU | gets the RTX 3060; switch-off refused until it quits |
+| 5 simultaneous switch-on requests | GPU switched on once, others told to wait |
 | GNOME left the GPU alone (no log-out needed to switch off) | passed |
 | Idle battery draw with the GPU off | 7.9 W |
 
@@ -129,6 +134,16 @@ and that's what "Launch using Discrete Graphics Card" sets.
 - `/etc/environment.d/60-gpu-switch-vulkan.conf` hides the NVIDIA GPU from
   Vulkan unless a program asks for it (see above). It applies from the next login.
 
+### Your workflow
+
+1. Switch on, then train or play.
+2. Stop the training script (in Jupyter or VS Code, **restart or shut down the
+   kernel**: an idle kernel that used CUDA keeps the GPU), or quit the game.
+3. Switch off.
+
+In Steam, use per-game launch options rather than starting Steam itself on
+the NVIDIA GPU, or Steam holds it for as long as it's open.
+
 ### Why the driver's own power saving is turned off
 
 The NVIDIA driver can power the GPU down by itself while it's loaded
@@ -144,10 +159,22 @@ driver. That path proved reliable.
   restart. The toggle then says "Not responding".
 - Switching off from **On with HDMI** needs a log-out. That's GNOME, not GPU
   Switch: it can't let go of a GPU that drives a screen.
+- A program that merely looks for CUDA while the GPU is off wakes it for about
+  a second. Harmless, but a tool that does it every few seconds would cost
+  battery. (G15 Fan Control doesn't: it only asks while the GPU is on.)
 - Meant for laptops that keep the NVIDIA GPU off at boot (`prime-select intel`).
   If your desktop runs on the NVIDIA GPU, remove the Vulkan file above.
 - Not yet tested: suspend while the GPU is on, and other laptop models. Reports
   are welcome.
+
+## Testing on your laptop
+
+```bash
+python3 tools/real_test.py              # on/off cycles, full load, apps, games, races (no sudo, ~5 min)
+sudo python3 tools/system_test.py       # suspend/resume, charger unplug, service restart (~4 min)
+```
+
+Both leave the GPU off and fail if the kernel logs any NVIDIA error.
 
 ## Development
 

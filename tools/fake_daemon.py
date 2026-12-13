@@ -40,7 +40,8 @@ class SlowMachine(FakeMachine):
                 names = [n.strip() for n in f if n.strip()]
         except OSError:
             names = []
-        return {1000 + i: n for i, n in enumerate(names)}
+        self.holders = {1000 + i: n for i, n in enumerate(names)}
+        return dict(self.holders)
 
 
 def main():

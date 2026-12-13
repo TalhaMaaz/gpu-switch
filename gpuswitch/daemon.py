@@ -21,6 +21,7 @@ import signal
 import socketserver
 import sys
 import threading
+import time
 
 from . import SOCKET_PATH, __version__
 from .gpu import DESKTOP_PROCESSES, HELPER_PROCESSES, Machine, Stuck
@@ -28,6 +29,10 @@ from .gpu import DESKTOP_PROCESSES, HELPER_PROCESSES, Machine, Stuck
 log = logging.getLogger("gpu-switchd")
 
 PENDING_CHECK_SECS = 2
+# A program that's just closing (a game shutting down, a monitoring tool that
+# looks at the GPU for a moment) gets this long before switching off is refused.
+GRACE_SECS = 2.0
+GRACE_STEP = 0.25
 
 
 class SwitchError(Exception):
@@ -35,8 +40,9 @@ class SwitchError(Exception):
 
 
 class Switcher:
-    def __init__(self, machine):
+    def __init__(self, machine, sleep=time.sleep):
         self.m = machine
+        self._sleep = sleep
         self.lock = threading.Lock()     # one switch at a time
         self.busy = None                 # "on" or "off" while switching
         self.pending_off = False         # waiting for a log-out to finish switching off
@@ -76,7 +82,7 @@ class Switcher:
             "message": self.stuck or self.message,
         }
         if users and on:
-            data["users"] = sorted(set(self._users().values()))
+            data["users"] = sorted({self.m.describe(pid) for pid in self._users()})
         return data
 
     def _users(self):
@@ -150,10 +156,17 @@ class Switcher:
                 self.pending_off = False
                 return
             users = self._users()
-            others = sorted({n for n in users.values() if n not in DESKTOP_PROCESSES})
+            others = self._others(users)
+            waited = 0.0
+            while others and waited < GRACE_SECS:
+                self._sleep(GRACE_STEP)
+                waited += GRACE_STEP
+                users = self._users()
+                others = self._others(users)
             if others:
+                names = sorted({self.m.describe(pid) for pid in others})
                 raise SwitchError("Close these programs first, they're using the GPU: "
-                                  + ", ".join(others))
+                                  + ", ".join(names))
             if users:
                 # The desktop is driving a screen through the GPU (HDMI): it lets
                 # go only when the session ends.
@@ -166,6 +179,10 @@ class Switcher:
         finally:
             self.lock.release()
 
+    @staticmethod
+    def _others(users):
+        return [pid for pid, name in users.items() if name not in DESKTOP_PROCESSES]
+
     def _unload(self):
         self.busy = "off"
         try:
@@ -175,8 +192,16 @@ class Switcher:
             log.error("unload stuck: %s", e)
             raise SwitchError(self.stuck) from None
         except RuntimeError as e:
+            # Something opened the GPU between the check and the unload. The
+            # kernel refused, so nothing is harmed; put back what was removed
+            # so the GPU isn't left half switched off.
             log.error("switching off failed: %s", e)
-            raise SwitchError(f"Couldn't switch the GPU off: {e}") from None
+            try:
+                self.m.load()
+            except Exception as again:
+                log.error("restoring the driver failed: %s", again)
+            raise SwitchError("A program started using the GPU while it was switching off, "
+                              "so it stays on. Close it and try again.") from None
         finally:
             self.busy = None
         self.pending_off = False

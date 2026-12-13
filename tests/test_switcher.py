@@ -6,7 +6,7 @@ from gpuswitch.daemon import SwitchError, Switcher
 
 def make(**kw):
     m = FakeMachine(**kw)
-    return m, Switcher(m)
+    return m, Switcher(m, sleep=lambda s: None)
 
 
 class SwitchOnOff(unittest.TestCase):
@@ -62,6 +62,45 @@ class ProgramsUsingTheGpu(unittest.TestCase):
         self.assertIn("python3, steam", str(cm.exception))
         self.assertEqual(sw.state(), "on")
         self.assertNotIn("unload", m.calls)
+
+    def test_program_closing_gets_a_moment(self):
+        m, sw = make()
+        sw.on()
+        m.holders = {100: "wine64-preloader"}
+        m.holders_leave_after = 3          # gone after ~0.75 s
+        sw.off()
+        self.assertEqual(sw.state(), "off")
+
+    def test_program_that_stays_is_refused_after_grace(self):
+        m, sw = make()
+        sw.on()
+        m.holders = {100: "python3"}
+        slept = []
+        sw._sleep = slept.append
+        with self.assertRaises(SwitchError):
+            sw.off()
+        self.assertAlmostEqual(sum(slept), 2.0)
+
+    def test_race_during_unload_restores_driver(self):
+        m, sw = make()
+        sw.on()
+        m.fail_unload = "rmmod: ERROR: Module nvidia_uvm is in use"
+        with self.assertRaises(SwitchError) as cm:
+            sw.off()
+        self.assertIn("stays on", str(cm.exception))
+        self.assertEqual(m.calls.count("load"), 2, "driver put back")
+        self.assertEqual(set(m.loaded), {"nvidia", "nvidia_uvm", "nvidia_modeset", "nvidia_drm"})
+        self.assertEqual(sw.state(), "on")
+        self.assertTrue(m.rule, "GNOME keeps ignoring the GPU")
+
+    def test_service_restart_while_on(self):
+        m, sw = make()
+        sw.on()
+        fresh = Switcher(m, sleep=lambda s: None)
+        self.assertEqual(fresh.state(), "on")
+        self.assertFalse(fresh.status()["hdmi"])
+        fresh.off()
+        self.assertEqual(fresh.state(), "off")
 
     def test_nvidia_helpers_dont_count(self):
         m, sw = make()
