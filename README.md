@@ -53,6 +53,10 @@ cuts the power, as it does at boot.
 | GTK apps and Vulkan programs opened while on | don't hold the GPU |
 | Game launched on the NVIDIA GPU | gets the RTX 3060; switch-off refused until it quits |
 | 5 simultaneous switch-on requests | GPU switched on once, others told to wait |
+| Suspend and resume with 1 GB of data on the GPU | data intact, CUDA kept working |
+| Suspend and resume with the GPU off | stays off; switches on normally after |
+| Charger unplugged and replugged during full load | load kept running, no errors |
+| Service restarted while a program used the GPU | program unaffected; state picked up |
 | GNOME left the GPU alone (no log-out needed to switch off) | passed |
 | Idle battery draw with the GPU off | 7.9 W |
 
@@ -164,8 +168,9 @@ driver. That path proved reliable.
   battery. (G15 Fan Control doesn't: it only asks while the GPU is on.)
 - Meant for laptops that keep the NVIDIA GPU off at boot (`prime-select intel`).
   If your desktop runs on the NVIDIA GPU, remove the Vulkan file above.
-- Not yet tested: suspend while the GPU is on, and other laptop models. Reports
-  are welcome.
+- On battery the firmware limits the GPU's power: in the test, the same load
+  ran up to 7 times slower than on the charger. It keeps working, just slower.
+- Tested only on a Dell G15 5515 so far. Reports from other laptops are welcome.
 
 ## Testing on your laptop
 
