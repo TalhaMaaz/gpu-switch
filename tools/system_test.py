@@ -8,6 +8,7 @@ itself (RTC alarm). Midway it asks you to unplug and replug the charger.
 Leaves the GPU off. Run tools/real_test.py first; this assumes that passed.
 """
 
+import glob
 import os
 import subprocess
 import sys
@@ -18,8 +19,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import real_test as rt  # noqa: E402
 
 USER = os.environ.get("SUDO_USER")
-AC = "/sys/class/power_supply/ACAD/online"
-BAT = "/sys/class/power_supply/BAT1"
+def _supply(kind):
+    for d in sorted(glob.glob("/sys/class/power_supply/*")):
+        try:
+            with open(f"{d}/type") as f:
+                if f.read().strip() == kind:
+                    return d
+        except OSError:
+            pass
+    return ""
+
+
+AC = _supply("Mains") + "/online"
+BAT = _supply("Battery")
 
 # Keeps 1 GB of "model weights" on the GPU, checks they survive, and keeps
 # computing. Commands on stdin: "check" -> prints OK/BAD, "quit".

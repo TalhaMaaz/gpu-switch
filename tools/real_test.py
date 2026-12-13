@@ -18,9 +18,12 @@ import tempfile
 import threading
 import time
 
-SOCKET = os.environ.get("GPU_SWITCH_SOCKET", "/run/gpu-switch.sock")
-GPU = "/sys/bus/pci/devices/0000:01:00.0"
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+from gpuswitch.gpu import Machine  # noqa: E402
+
+SOCKET = os.environ.get("GPU_SWITCH_SOCKET", "/run/gpu-switch.sock")
+GPU = Machine(run=lambda *a, **k: None).gpu
 HIDDEN = {"VK_LOADER_DRIVERS_DISABLE": "*nvidia*"}           # what apps get at login
 DISCRETE = {"VK_LOADER_DRIVERS_DISABLE": "*nvidia*",           # "Launch using Discrete
             "VK_LOADER_DRIVERS_SELECT": "*nvidia*",            #  Graphics Card"
